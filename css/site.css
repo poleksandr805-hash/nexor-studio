@@ -55,7 +55,7 @@ main{max-width:var(--max);margin:0 auto;padding:0 var(--pad)}
 .hero{min-height:calc(100svh - 84px);display:flex;flex-direction:column;justify-content:flex-end;padding:8vh 0 clamp(36px,7vh,72px)}
 .hero__title{margin:0;font-weight:600;font-size:clamp(64px,13.2vw,208px);line-height:.9;letter-spacing:-.065em;text-wrap:balance}
 .hero__line{display:inline-block}
-.hero__accent{font-family:var(--serif);font-style:italic;font-weight:300;letter-spacing:-.045em;padding-right:.04em}
+.hero__accent{color:#b7bab6;font-family:var(--serif);font-style:italic;font-weight:300;letter-spacing:-.045em;padding-right:.04em}
 .hero__accent em{font-family:var(--sans);font-style:normal;font-weight:600;color:var(--lime);letter-spacing:0}
 .hero__foot{display:flex;justify-content:space-between;align-items:flex-end;gap:32px;margin-top:clamp(28px,5vh,56px);padding-top:22px;border-top:1px solid var(--line)}
 .hero__lead{max-width:50ch;color:var(--muted);font-size:clamp(16px,1.35vw,19px)}
@@ -98,10 +98,24 @@ main{max-width:var(--max);margin:0 auto;padding:0 var(--pad)}
 
 /* ---------- contact ---------- */
 .contact{max-width:var(--max);margin:0 auto;padding:clamp(80px,16vh,180px) var(--pad) max(28px,env(safe-area-inset-bottom))}
-.contact__title{margin:0;font-weight:600;font-size:clamp(48px,9vw,148px);line-height:.92;letter-spacing:-.06em;max-width:12ch}
-.contact__accent{font-family:var(--serif);font-style:italic;font-weight:300;letter-spacing:-.04em;color:var(--lime)}
+.contact__label{display:block;margin-bottom:clamp(22px,4vh,40px);padding-top:22px;border-top:1px solid var(--line);font-size:13px;font-weight:500;color:var(--lime);letter-spacing:.02em}
+.contact__title{margin:0;font-weight:600;font-size:clamp(44px,5.4vw,92px);line-height:.95;letter-spacing:-.055em;max-width:11ch;text-wrap:balance}
+.contact__accent{display:inline-block;font-family:var(--serif);font-style:italic;font-weight:300;letter-spacing:-.035em;color:var(--lime);padding-right:.06em}
 .contact__row{display:flex;flex-wrap:wrap;align-items:center;gap:20px 32px;margin-top:clamp(32px,6vh,56px)}
+@media (min-width:901px){
+  .contact{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:clamp(32px,6vw,120px);align-items:end}
+  .contact__label,.contact__base{grid-column:1/-1}
+  .contact__row{margin-top:0;justify-content:flex-end;padding-bottom:.6em}
+}
 .contact__base{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-top:clamp(64px,12vh,120px);padding-top:22px;border-top:1px solid var(--line);color:var(--muted);font-size:14px}
+
+/* ---------- shiny text (React Bits Shiny Text port, see js/main.js) ---------- */
+.shiny{background-repeat:no-repeat;background-size:100% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.shiny em{-webkit-text-fill-color:var(--lime)}
+
+/* static film grain over the live background: full resolution, neutral grey */
+.grain{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.055;background-size:180px 180px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
 
 /* ---------- motion helpers ---------- */
 /* split targets stay hidden only until main.js has split them (CSS fallback reveals after 2.5s if JS fails) */
@@ -128,6 +142,7 @@ main{max-width:var(--max);margin:0 auto;padding:0 var(--pad)}
   .work__frame,.work__media{border-radius:10px}
   .contact__title{font-size:clamp(44px,13.5vw,80px)}
   .pill--lime{width:100%}
+  .contact__label{display:none}
 }
 @media (max-width:380px){
   .logo{font-size:15px;gap:8px}

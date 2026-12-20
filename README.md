@@ -23,3 +23,10 @@
 - Фон і відео ставляться на паузу, коли вкладка прихована.
 
 Публікується через GitHub Pages з гілки `main`. Резервна копія попередньої версії: тег `backup-pre-motion-2026-12-20`.
+
+## Update 2026-12-20 (desktop fixes)
+- Silk shader: neutral grey base (equal RGB), lime added only as light, no reversed `smoothstep`, no negative light, static 1/255 dither; film grain moved to a full-resolution CSS overlay (`.grain`). Removes the coloured speckles/banding seen on some desktop GPUs.
+- Videos: H.264 MP4 first on every device (WebM as fallback); dark clips re-encoded with more shadow detail; posters 4:4:4.
+- Desktop card reveal uses transform/opacity (touch keeps the crop reveal).
+- Shiny text: vanilla port of React Bits "Shiny Text" on «проєкти» and «твій сайт?» (silver → white → faint lime), pauses off-screen, static with reduced motion.
+- Contact heading smaller on desktop (`clamp(44px,5.4vw,92px)`), two-column composition; mobile unchanged.

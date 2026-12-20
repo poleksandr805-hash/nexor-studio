@@ -7,7 +7,6 @@
   const REDUCE = mq('(prefers-reduced-motion: reduce)').matches
   const FINE = mq('(hover: hover) and (pointer: fine)').matches
   const SMALL = mq('(max-width: 760px)').matches
-  const SAFARI = /^((?!chrome|chromium|crios|fxios|android|edg).)*safari/i.test(navigator.userAgent)
   const hasGSAP = typeof window.gsap !== 'undefined' && window.ScrollTrigger && window.SplitText
 
   /* ---------------- videos ---------------- */
@@ -20,8 +19,8 @@
     const k = v.dataset.video
     const webm = `<source src="media/${k}${sized}.webm" type='video/webm; codecs="vp9"'>`
     const mp4 = `<source src="media/${k}${sized}.mp4" type="video/mp4">`
-    // phones and Safari: H.264 first (hardware decode, battery); other desktop browsers: VP9 first (smaller files)
-    v.insertAdjacentHTML('beforeend', SMALL || !FINE || SAFARI ? mp4 + webm : webm + mp4)
+    // H.264 first everywhere: hardware decode is the most reliable path (VP9 decode glitched on some hybrid GPUs)
+    v.insertAdjacentHTML('beforeend', mp4 + webm)
     v.load()
   }
   const play = (v) => {
@@ -83,6 +82,35 @@
     el.focus({ preventScroll: true })
   })
 
+  /* Shiny text — vanilla port of React Bits "Shiny Text" (reactbits.dev, MIT + Commons Clause):
+   * a soft light band (silver -> white core -> faint lime edge) sweeps across the letters, then rests.
+   * Paints only while sweeping, pauses off-screen / hidden tab, static under reduced motion. */
+  const shiny = (el, { base, speed = 2.4, rest = 2.8, angle = 112, width = 30 } = {}) => {
+    if (!el || REDUCE) return
+    el.classList.add('shiny')
+    const C = (h) => h.match(/\w\w/g).map((x) => parseInt(x, 16))
+    const B = C(base), SILVER = C('d9dcde'), WHITE = C('ffffff'), LIME = C('c3ff03')
+    const mix = (a, b, k) => 'rgb(' + a.map((v, i) => Math.round(Math.pow(Math.pow(v / 255, 2.2) * (1 - k) + Math.pow(b[i] / 255, 2.2) * k, 1 / 2.2) * 255)).join(',') + ')'
+    const ease = (t) => 0.5 - Math.cos(Math.PI * t) / 2
+    const paint = (pos) => {
+      const w = width, f = (o) => (pos + o * w).toFixed(2) + '%'
+      el.style.backgroundImage = `linear-gradient(${angle}deg, ${mix(B, B, 0)} 0%, ${mix(B, B, 0)} ${f(-1)}, ${mix(B, LIME, 0.5)} ${f(-0.6)}, ${mix(B, SILVER, 0.85)} ${f(-0.28)}, ${mix(B, WHITE, 1)} ${f(-0.06)}, ${mix(B, WHITE, 1)} ${f(0.06)}, ${mix(B, SILVER, 0.75)} ${f(0.3)}, ${mix(B, B, 0)} ${f(1)}, ${mix(B, B, 0)} 100%)`
+    }
+    let raf = 0, timer = 0, t0 = 0, visible = false
+    const from = -width - 2, to = 100 + width + 2
+    paint(from)
+    const tick = (now) => {
+      const k = Math.min(1, (now - t0) / (speed * 1000))
+      paint(from + (to - from) * ease(k))
+      if (k < 1) raf = requestAnimationFrame(tick)
+      else { raf = 0; timer = setTimeout(start, rest * 1000) }
+    }
+    const start = () => { timer = 0; if (!visible || document.hidden || raf) return; t0 = performance.now(); raf = requestAnimationFrame(tick) }
+    const stop = () => { cancelAnimationFrame(raf); raf = 0; clearTimeout(timer); timer = 0; paint(from) }
+    new IntersectionObserver(([e]) => { visible = e.isIntersecting; visible ? (!raf && !timer && start()) : stop() }).observe(el)
+    document.addEventListener('visibilitychange', () => (document.hidden ? stop() : visible && start()))
+  }
+
   if (!hasGSAP) { root.classList.add('split-ready'); return }
 
   /* ---------------- GSAP setup ---------------- */
@@ -126,6 +154,7 @@
           .from(lines[1], { filter: 'blur(14px)', duration: 1.6, ease: 'power2.out', clearProps: 'filter' }, 0.18)
           .from('.hero__foot', { autoAlpha: 0, y: 18, duration: 1 }, 0.55)
           .from('.top', { autoAlpha: 0, y: -10, duration: 0.9 }, 0.3)
+          .add(() => { splits.forEach((sp) => sp.revert()); shiny(hero.querySelector('.hero__accent'), { base: 'b7bab6' }) }, '+=0.1')
       }
 
       /* Project titles: one quiet word-by-word reveal when the card enters */
@@ -143,13 +172,13 @@
       /* Contact heading: words, cinematic but short */
       const contact = document.querySelector('[data-split="contact"]')
       if (contact) {
-        SplitText.create(contact, {
-          type: 'words', mask: 'words', autoSplit: true,
-          onSplit(self) {
-            self.masks.forEach((m) => m.classList.add('nx-mask'))
-            reveal(contact)
-            return gsap.from(self.words, { yPercent: 115, duration: 1.2, stagger: 0.08, scrollTrigger: { trigger: contact, start: 'top 85%', once: true } })
-          },
+        const sp = SplitText.create(contact, { type: 'words', mask: 'words' })
+        sp.masks.forEach((m) => m.classList.add('nx-mask'))
+        reveal(contact)
+        gsap.from(sp.words, {
+          yPercent: 115, duration: 1.2, stagger: 0.08,
+          scrollTrigger: { trigger: contact, start: 'top 85%', once: true },
+          onComplete: () => { sp.revert(); shiny(contact.querySelector('.contact__accent'), { base: 'c3ff03', speed: 2.8, rest: 3.6 }) },
         })
       }
       root.classList.add('split-ready')
@@ -159,7 +188,8 @@
         const frame = work.querySelector('.work__frame')
         const body = work.querySelector('.work__body')
         const tl = gsap.timeline({ scrollTrigger: { trigger: work, start: 'top 82%', once: true } })
-        tl.from(frame, { clipPath: 'inset(6% 4% 6% 4% round 14px)', duration: 1.4, ease: 'expo.out', clearProps: 'clipPath' })
+        if (touch) tl.from(frame, { clipPath: 'inset(6% 4% 6% 4% round 14px)', duration: 1.4, ease: 'expo.out', clearProps: 'clipPath' })
+        else tl.from(frame, { y: 70, scale: 0.94, autoAlpha: 0, duration: 1.5, ease: 'expo.out', clearProps: 'transform' })
           .from(body.querySelectorAll('.work__num, p, .cta'), { autoAlpha: 0, y: 16, duration: 0.9, stagger: 0.07 }, 0.25)
 
         /* Gentle parallax of the footage inside its frame (half travel on touch) */

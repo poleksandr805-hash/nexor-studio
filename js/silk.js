@@ -17,43 +17,48 @@
   const coarse = matchMedia('(pointer: coarse)').matches
 
   const vs = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}'
+  // Artifact-safe: neutral grey base (equal RGB, so 8-bit rounding never shifts the hue), lime only added as light,
+  // no reversed smoothstep edges, no negative light terms, tiny equal-channel dither instead of a low-res grain.
   const fs = `precision highp float;
 uniform vec2 uView;uniform float uTime;uniform vec2 uPointer;
-const float e=2.71828182845904523536;
-float noise(vec2 c){vec2 r=e*sin(e*c);return fract(r.x*r.y*(1.+c.x));}
 vec2 rot(vec2 uv,float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c)*uv;}
-float silk(vec2 vUv,float t){
-  vec2 uv=rot(vUv*1.05,-0.32);
+float silk(vec2 p,float t){
+  vec2 uv=rot(p*1.05,-0.32);
   vec2 tex=uv*1.05+vec2(0.6,0.15);
   tex.y+=0.03*sin(8.*tex.x-t);
   return .6+.4*sin(5.*(tex.x+tex.y+cos(3.*tex.x+5.*tex.y)+.02*t)+.35*sin(20.*(tex.x+tex.y-.1*t)));
 }
+float fall(float d,float r){return 1.-smoothstep(0.,r,d);}
+float hash(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
 void main(){
   vec2 vUv=gl_FragCoord.xy/uView;
   vec2 aspect=vec2(uView.x/uView.y,1.);
   vec2 q=vUv*aspect;
   float t=uTime;
   float pat=silk(q,t);
-  vec2 st=vec2(1.5/uView.x,1.5/uView.y);
+  vec2 st=vec2(1.5/uView.y);
   float gx=silk(q+vec2(st.x,0.),t)-pat, gy=silk(q+vec2(0.,st.y),t)-pat;
   vec3 n=normalize(vec3(-gx*26.,-gy*26.,1.));
   vec3 L=normalize(vec3(-.55,.7,.85));
-  float relief=1.+(dot(n,L)-L.z)*1.6;
+  float relief=max(.15,1.+(dot(n,L)-L.z)*1.5);
   float k=clamp((pat-.2)/.8,0.,1.);
-  vec3 graphite=vec3(.058,.061,.060);
-  vec3 body=graphite*(.40+1.55*pow(k,1.7))*relief;
-  float gloss=pow(max(dot(n,normalize(L+vec3(0.,0.,1.))),0.),56.)*smoothstep(.4,.92,k);
-  float crest=pow(k,9.);
-  // lime is only a faint glint on the highest crests: near the pointer (desktop) and the upper-right zone
+  float gloss=pow(max(dot(n,normalize(L+vec3(0.,0.,1.))),0.),48.)*smoothstep(.35,.92,k);
+  // slow diagonal light sweep travelling across the folds
+  float sweepPos=fract(t*.018)*3.2-1.1;
+  float sweep=exp(-pow(dot(q,normalize(vec2(1.,.55)))-sweepPos,2.)*6.);
+  float grey=.05*(.38+2.1*pow(k,1.6))*relief + gloss*(.10+.22*sweep) + pow(k,4.)*.05*sweep;
+  // lime: faint glints on crests + soft glow pools (upper right, lower left, pointer on desktop)
   vec2 pd=(vUv-uPointer)*aspect;
   float near=exp(-dot(pd,pd)*4.);
-  float zone=smoothstep(1.1,.15,length((vUv-vec2(.86,.88))*aspect));
+  float zoneA=fall(length((vUv-vec2(.88+.04*sin(t*.11),.9))*aspect),1.05);
+  float zoneB=fall(length((vUv-vec2(.08,.04+.05*sin(t*.09+1.)))*aspect),.95);
+  float zone=max(zoneA,zoneB*.8);
   vec3 lime=vec3(.765,1.,.012);
-  vec3 col=body+vec3(.82,.84,.82)*gloss*.12+lime*(crest*.05+gloss*.06)*(.15+.85*max(zone,near));
-  float vig=smoothstep(1.25,.25,length((vUv-.5)*vec2(1.,1.15)));
-  col*=.62+.38*vig;
-  col-=(noise(gl_FragCoord.xy)-.5)*.035;
-  gl_FragColor=vec4(max(col,0.),1.);
+  vec3 col=vec3(grey) + lime*(pow(k,6.)*.06+gloss*.08)*(.2+.8*max(zone,near)) + lime*.018*zone*(.5+k);
+  float vig=fall(length((vUv-.5)*vec2(1.,1.15)),1.05);
+  col*=.6+.4*vig;
+  col+=(hash(gl_FragCoord.xy)-.5)/255.; // static dither: no temporal flicker
+  gl_FragColor=vec4(clamp(col,0.,1.),1.);
 }`
   const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null }
   const v = sh(gl.VERTEX_SHADER, vs), f = sh(gl.FRAGMENT_SHADER, fs)
@@ -69,10 +74,10 @@ void main(){
   gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
   const uView = gl.getUniformLocation(prog, 'uView'), uTime = gl.getUniformLocation(prog, 'uTime'), uPointer = gl.getUniformLocation(prog, 'uPointer')
 
-  const scale = coarse ? 0.4 : 0.5
+  const scale = coarse ? 0.4 : 0.6
   let w = 0, h = 0
   const resize = () => {
-    const dpr = Math.min(devicePixelRatio || 1, 2)
+    const dpr = Math.min(devicePixelRatio || 1, coarse ? 2 : 1.5)
     // size from the layout viewport so the iOS URL bar collapsing doesn't force a resize every scroll
     const cw = canvas.clientWidth, ch = canvas.clientHeight
     const nw = Math.max(1, Math.round(cw * dpr * scale)), nh = Math.max(1, Math.round(ch * dpr * scale))
@@ -94,7 +99,7 @@ void main(){
     // ~30 fps; while the page is being scrolled ~12 fps (slow fixed backdrop, frees the GPU for scrolling + video)
     if (now - last < (now < scrollingUntil ? 80 : 33)) return
     const dt = Math.min(0.1, (now - (lastT || now)) / 1000); lastT = now
-    last = now; flow += dt * 0.42
+    last = now; flow += dt * 0.55
     draw(flow)
   }
   const play = () => { if (running || document.hidden || reduce.matches) return; running = true; lastT = 0; raf = requestAnimationFrame(loop) }
